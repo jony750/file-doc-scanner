@@ -1,0 +1,6 @@
+{
+  "appId": "com.filebox.filedocscanner",
+  "appName": "ফাইল ডক স্ক্যানার",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

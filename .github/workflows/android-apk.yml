@@ -1,0 +1,25 @@
+# হাতে চালান (Actions -> Build Android APK -> Run workflow)। ডিবাগ APK বানিয়ে ডাউনলোডের জন্য রাখে।
+# এটা এখনো কোনো আসল ফোনে পরীক্ষা করা হয়নি। প্রথমবার চালিয়ে ফোনে ইনস্টল করে দেখে নিন।
+name: Build Android APK
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm install
+      - run: npx cap add android
+      - name: Camera permission
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.CAMERA' $M || sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' $M
+      - run: npx cap sync android
+      - run: cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: file-doc-scanner-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
