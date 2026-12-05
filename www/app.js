@@ -370,7 +370,7 @@ function renderRes(){
   p.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>pick(RES.find(r=>r[1]===b.dataset.r)));
 }
 function renderFil(){
-  const p=$('#pFil'),FI={original:'f_orig',light:'f_light',auto:'f_enh',magicpro:'f_ai',nowm:'f_nowm',noshadow:'f_nosh',nohand:'f_nohand',bw:'f_bw',eco:'f_eco',gray:'f_gray',invert:'f_inv'};
+  const p=$('#pFil'),FI={original:'f_orig',light:'f_light',auto:'f_enh',magicpro:'f_ai',nowm:'f_nowm',noshadow:'f_nosh',nohand:'f_nohand',bw:'f_bw',eco:'f_eco',gray:'f_gray',invert:'f_inv',bw2:'f_bw',sharp:'f_enh',vivid:'f_ai',sketch:'f_nohand',sepia:'f_eco'};
   p.innerHTML=`<div class="ftg">${FILTERS.map(f=>`<button data-f="${f[0]}" class="${S.defFilter===f[0]?'on':''}"><span class="t">${ico(FI[f[0]])}</span>${f[1]}</button>`).join('')}</div>`;
   p.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{S.defFilter=b.dataset.f;saveS();syncCam();p.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x===b));toast('স্ক্যানের ফিল্টার: '+FILTERS.find(f=>f[0]===S.defFilter)[1])});
 }
@@ -443,47 +443,71 @@ function capture(src,opt){
     const st=$('#status');st.innerHTML='কিনারা খুঁজছি…<i></i>';show('s-proc');
     setTimeout(()=>st.innerHTML='পাতা সোজা করছি…<i></i>',700);setTimeout(()=>st.innerHTML='অটো এনহ্যান্স হচ্ছে…<i></i>',1450);
     setTimeout(()=>{try{pgs.forEach(p=>pageCanvas(p))}catch(e){}},80);           /* heavy work happens while the animation plays */
-    setTimeout(()=>openEditor(true),Math.max(2200-(performance.now()-T0),0));
+    setTimeout(()=>openEditor(true),Math.max(2000-(performance.now()-T0),0));
   }else openEditor(true);
 }
 
 /* ---------- filters (pure canvas, on-device) ---------- */
-function blurred(s){const w=Math.max(8,s.width>>4),h=Math.max(8,s.height>>4),t=document.createElement('canvas');t.width=w;t.height=h;
-  const x=t.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(s,0,0,w,h);
-  const b=document.createElement('canvas');b.width=s.width;b.height=s.height;const y=b.getContext('2d');y.imageSmoothingQuality='high';y.drawImage(t,0,0,s.width,s.height);
-  return y.getImageData(0,0,s.width,s.height).data}
+function maxf(a,w,h,r){const t=new Uint8Array(a.length),o=new Uint8Array(a.length);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let m=0;for(let k=Math.max(0,x-r);k<=Math.min(w-1,x+r);k++){const v=a[y*w+k];if(v>m)m=v}t[y*w+x]=m}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let m=0;for(let k=Math.max(0,y-r);k<=Math.min(h-1,y+r);k++){const v=t[k*w+x];if(v>m)m=v}o[y*w+x]=m}return o}
+function boxf(a,w,h,r){const t=new Uint8Array(a.length),o=new Uint8Array(a.length);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,c=0;for(let k=Math.max(0,x-r);k<=Math.min(w-1,x+r);k++){s+=a[y*w+k];c++}t[y*w+x]=s/c}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let s=0,c=0;for(let k=Math.max(0,y-r);k<=Math.min(h-1,y+r);k++){s+=t[k*w+x];c++}o[y*w+x]=s/c}return o}
+function blurred(s){ /* estimate of the clean paper colour at every pixel (brightest nearby area, smoothed) */
+  const w=s.width,h=s.height,L=Math.max(w,h),G=Math.max(24,Math.min(90,Math.round(L/16))),gw=Math.max(4,Math.round(w*G/L)),gh=Math.max(4,Math.round(h*G/L));
+  const t=document.createElement('canvas');t.width=gw;t.height=gh;const x=t.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(s,0,0,gw,gh);
+  const id=x.getImageData(0,0,gw,gh),d=id.data,r=Math.max(1,Math.round(G/30));
+  for(let ch=0;ch<3;ch++){let a=new Uint8Array(gw*gh);for(let i=0;i<a.length;i++)a[i]=d[i*4+ch];a=boxf(boxf(maxf(a,gw,gh,r),gw,gh,1),gw,gh,1);for(let i=0;i<a.length;i++)d[i*4+ch]=a[i]}
+  x.putImageData(id,0,0);
+  const b=document.createElement('canvas');b.width=w;b.height=h;const y=b.getContext('2d');y.imageSmoothingQuality='high';y.drawImage(t,0,0,w,h);
+  return y.getImageData(0,0,w,h).data}
 function prep(p){p.bg=blurred(p.src);p.cache={}}
 const cl=v=>v<0?0:v>255?255:v;
-const FILTERS=[['original','অরিজিনাল'],['light','উজ্জ্বল'],['auto','এনহ্যান্স'],['magicpro','ম্যাজিক প্রো',1],['nowm','নো ওয়াটারমার্ক',1],['noshadow','নো শ্যাডো'],['nohand','নো হ্যান্ডরাইটিং',1],['bw','সাদাকালো'],['eco','ইকো'],['gray','গ্রেস্কেল'],['invert','ইনভার্ট']];
-const NORM=new Set(['auto','magic','magicpro','nowm','noshadow','nohand','bw','gray','eco']);
+const FILTERS=[['original','অরিজিনাল'],['light','উজ্জ্বল'],['auto','এনহ্যান্স'],['magicpro','ম্যাজিক প্রো',1],['nowm','নো ওয়াটারমার্ক',1],['noshadow','নো শ্যাডো'],['nohand','নো হ্যান্ডরাইটিং',1],['bw','সাদাকালো'],['eco','ইকো'],['gray','গ্রেস্কেল'],['invert','ইনভার্ট'],['bw2',L('সাদাকালো ২|B&W 2')],['sharp',L('শার্প|Sharp')],['vivid',L('ভিভিড|Vivid')],['sketch',L('স্কেচ|Sketch')],['sepia',L('সেপিয়া|Sepia')]];
+const NORM=new Set(['auto','magic','magicpro','nowm','noshadow','nohand','bw','bw2','gray','eco','sharp','sketch','sepia']);
+function boxGray(g,w,h,r){const t=new Float32Array(g.length),o=new Float32Array(g.length);
+  for(let y=0;y<h;y++){let s=0,c=0;const row=y*w;for(let x=0;x<=Math.min(r,w-1);x++){s+=g[row+x];c++}
+    for(let x=0;x<w;x++){t[row+x]=s/c;const a=x+r+1,b=x-r;if(a<w){s+=g[row+a];c++}if(b>=0){s-=g[row+b];c--}}}
+  for(let x=0;x<w;x++){let s=0,c=0;for(let y=0;y<=Math.min(r,h-1);y++){s+=t[y*w+x];c++}
+    for(let y=0;y<h;y++){o[y*w+x]=s/c;const a=y+r+1,b=y-r;if(a<h){s+=t[a*w+x];c++}if(b>=0){s-=t[b*w+x];c--}}}return o}
 function apply(name,src,bg){
+  if(name==='magic')name='magicpro';
   const w=src.width,h=src.height,out=document.createElement('canvas');out.width=w;out.height=h;
-  const x=out.getContext('2d'),im=x.createImageData(w,h),s=src.getContext('2d').getImageData(0,0,w,h).data,d=im.data,nm=NORM.has(name);
+  const x=out.getContext('2d'),im=x.createImageData(w,h),s=src.getContext('2d').getImageData(0,0,w,h).data,d=im.data,nm=NORM.has(name),N=w*h;
+  const mask=name==='nohand'?new Uint8Array(N):null,gr=name==='sketch'?new Float32Array(N):null;
   for(let i=0;i<s.length;i+=4){
     let r=s[i],g=s[i+1],b=s[i+2];
-    if(nm){const k=name==='auto'?.92:1;
-      r=cl(r/Math.max(bg[i],30)*245);g=cl(g/Math.max(bg[i+1],30)*245);b=cl(b/Math.max(bg[i+2],30)*245);
-      if(k<1){r=r*k+s[i]*(1-k);g=g*k+s[i+1]*(1-k);b=b*k+s[i+2]*(1-k)}}
+    if(nm){r=cl(r/Math.max(bg[i],30)*250);g=cl(g/Math.max(bg[i+1],30)*250);b=cl(b/Math.max(bg[i+2],30)*250)}
     const L=.299*r+.587*g+.114*b;
     switch(name){
-      case'auto':{const f=1.12;r=cl((r-128)*f+128+6);g=cl((g-128)*f+128+6);b=cl((b-128)*f+128+6);break}
-      case'light':r=cl(r*1.18+22);g=cl(g*1.18+22);b=cl(b*1.18+22);break;
-      case'magicpro':{const f=1.3,sat=1.4;r=cl((L+(r-L)*sat-128)*f+128+8);g=cl((L+(g-L)*sat-128)*f+128+8);b=cl((L+(b-L)*sat-128)*f+128+8);break}
-      case'nowm':{ // push faint light marks to white, keep real ink
-        if(L>168){const t=Math.min(1,(L-168)/40);r+=(255-r)*t;g+=(255-g)*t;b+=(255-b)*t}break}
-      case'noshadow':{const f=1.08;r=cl((r-128)*f+128+8);g=cl((g-128)*f+128+8);b=cl((b-128)*f+128+8);break}
-      case'nohand':{ // strongly coloured (blue/red pen) strokes become paper; dark neutral print stays
-        const mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;
-        if(sat>.28&&L>40){const t=Math.min(1,(sat-.28)/.2);r+=(250-r)*t;g+=(250-g)*t;b+=(250-b)*t}break}
-      case'bw':{const t=Math.min(1,Math.max(0,(L-150)/55));r=g=b=t*t*(3-2*t)*255;break}
+      case'auto':{const f=1.1;r=cl((r-128)*f+128+4);g=cl((g-128)*f+128+4);b=cl((b-128)*f+128+4);break}
+      case'light':r=cl(r*1.2+26);g=cl(g*1.2+26);b=cl(b*1.2+26);break;
+      case'magicpro':{const f=1.28,sat=1.45;r=cl((L+(r-L)*sat-128)*f+128+8);g=cl((L+(g-L)*sat-128)*f+128+8);b=cl((L+(b-L)*sat-128)*f+128+8);break}
+      case'nowm':{ /* faint grey/light marks become paper; real ink stays */
+        if(L>172){const t=Math.min(1,(L-172)/22);r+=(255-r)*t;g+=(255-g)*t;b+=(255-b)*t}
+        r=cl((r-30)*1.14);g=cl((g-30)*1.14);b=cl((b-30)*1.14);break}
+      case'noshadow':{ /* paper pure white, ink pushed darker */
+        r=cl((r-45)*1.42);g=cl((g-45)*1.42);b=cl((b-45)*1.42);break}
+      case'nohand':{ /* strongly coloured pen strokes are marked, removed in the second pass */
+        const mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(mx-mn>42&&L<228)mask[i>>2]=1;r=cl((r-45)*1.42);g=cl((g-45)*1.42);b=cl((b-45)*1.42);break}
+      case'bw':{const t=Math.min(1,Math.max(0,(L-135)/60));r=g=b=t*t*(3-2*t)*255;break}
+      case'bw2':{const t=Math.min(1,Math.max(0,(L-70)/140));r=g=b=Math.pow(t,1.6)*255;break}
       case'gray':r=g=b=cl((L-128)*1.12+128+6);break;
-      case'eco':r=g=b=cl(150+L*.41);break;
-      case'invert':r=255-r;g=255-g;b=255-b;break}
+      case'eco':r=g=b=cl(115+L*.52);break;
+      case'invert':r=255-r;g=255-g;b=255-b;break;
+      case'vivid':{const l=.299*r+.587*g+.114*b,sat=1.55,f=1.16;r=cl((l+(r-l)*sat-128)*f+128+6);g=cl((l+(g-l)*sat-128)*f+128+6);b=cl((l+(b-l)*sat-128)*f+128+6);break}
+      case'sepia':{const l=cl((L-128)*1.12+128+2);r=cl(l*1.0+4);g=cl(l*.86);b=cl(l*.64);break}
+      case'sketch':gr[i>>2]=L;break}
     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=255;
   }
-  if(name==='magicpro'){ // light sharpen
-    const c=new Uint8ClampedArray(d);for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const o=(y*w+xx)*4;
-      for(let k=0;k<3;k++)d[o+k]=cl(c[o+k]*1.6-(c[o-4+k]+c[o+4+k]+c[o-w*4+k]+c[o+w*4+k])*.15)}}
+  if(name==='nohand'){ /* grow the mask by one pixel so anti-aliased pen edges vanish too, then paint paper over it */
+    const m2=new Uint8Array(N);for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const p=y*w+xx;if(mask[p]||(xx>0&&mask[p-1])||(xx<w-1&&mask[p+1])||(y>0&&mask[p-w])||(y<h-1&&mask[p+w]))m2[p]=1}
+    for(let p=0;p<N;p++)if(m2[p]){const o=p*4;d[o]=d[o+1]=d[o+2]=255}}
+  if(name==='sketch'){const bl=boxGray(gr,w,h,3);for(let p=0;p<N;p++){const v=cl(255*Math.pow(Math.min(1,gr[p]/Math.max(bl[p],1)),2.0)),o=p*4;d[o]=d[o+1]=d[o+2]=v}}
+  if(name==='magicpro'||name==='sharp'){ /* sharpen */
+    const a=name==='sharp'?.22:.15,k=1+4*a,c=new Uint8ClampedArray(d);for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const o=(y*w+xx)*4;
+      for(let q=0;q<3;q++)d[o+q]=cl(c[o+q]*k-(c[o-4+q]+c[o+4+q]+c[o-w*4+q]+c[o+w*4+q])*a)}}
   x.putImageData(im,0,0);return out;
 }
 function pageCanvas(p,orig){
@@ -499,9 +523,9 @@ async function openEditor(first){
   show('s-res');$('#docName').value=tr(cur.name);await fonts();
   await draw(true);
   if(first){const m=MI[cur.mode||mode];const p=$('#pill');
-    p.textContent=(m&&!m[5])?`${m[1]}: এক্সপোর্ট ব্যাকএন্ড যুক্ত হলে চালু হবে`:'অটো এনহ্যান্স হয়েছে';
+    const tx=['ocr','toword','translate'].includes(cur.mode||mode);p.textContent=(m&&!m[5]&&!tx)?`${m[1]}: এক্সপোর্ট ব্যাকএন্ড যুক্ত হলে চালু হবে`:'অটো এনহ্যান্স হয়েছে';
     p.classList.remove('off');setTimeout(()=>p.classList.add('off'),2600);
-    if(mode==='sign')setTimeout(signSheet,500);if(mode==='erase')setTimeout(startErase,400)}
+    if(tx)setTimeout(ocrSheet,500);if(mode==='sign')setTimeout(signSheet,500);if(mode==='erase')setTimeout(startErase,400)}
 }
 async function draw(rebuild){
   const busy=$('#busy'),o=$('#out'),hit=!!pg().cache[pg().filter];if(!hit){busy.classList.add('on');o.classList.add('dim');await sleep(40)}
@@ -534,12 +558,44 @@ async function rotate(){const p=pg(),s=p.src,c=document.createElement('canvas');
   const x=c.getContext('2d');x.translate(0,c.height);x.rotate(-Math.PI/2);x.drawImage(s,0,0);p.src=c;p.over=[];prep(p);await draw()}
 const TIPS=['প্রসেস করা ছবি আগের চেয়ে ঝাপসা মনে হলে ফোনের মেমরি পরিষ্কার করুন বা ফোন রিস্টার্ট দিন।','কাগজ সমতল আর আলো সমান হলে স্ক্যান সবচেয়ে ভালো হয়।','ছায়া থাকলে "নো শ্যাডো" ফিল্টার চেষ্টা করুন।'];let tipI=0,ocrT=null;
 function showTip(){$('#tipTxt').textContent=TIPS[tipI%TIPS.length]}
-function ocrClose(){clearTimeout(ocrT);['#ocrov','#tips','#odlg'].forEach(s=>$(s).classList.remove('on'));$('#oclose').style.display='none'}
-function ocrSheet(){ocrClose();$('#ocrov').classList.add('on');$('#tips').classList.add('on');tipI=0;showTip();
-  ocrT=setTimeout(()=>{if(!$('#ocrov').classList.contains('on'))return;$('#ocrov').classList.remove('on');$('#tips').classList.remove('on');oLang='';$('#oTxt').value=sampleText();$('#odlg').classList.add('on');$('#oclose').style.display='grid'},3200)}
+function ocrClose(){ocrJob++;clearTimeout(ocrT);['#ocrov','#tips','#odlg'].forEach(s=>$(s).classList.remove('on'));$('#oclose').style.display='none'}
+/* ---------- real text extraction (Tesseract.js, fetched from a CDN on first use) ---------- */
+const TESS_URLS=['https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js','https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js'];
+let tessLoad=null,ocrWorkers={},ocrLog=()=>{},ocrJob=0,oMode='ben+eng';
+function loadScript(u){return new Promise((res,rej)=>{const e=document.createElement('script');e.src=u;e.onload=res;e.onerror=()=>{e.remove();rej(new Error('load'))};document.head.append(e)})}
+function loadTess(){
+  if(window.Tesseract)return Promise.resolve();
+  if(!tessLoad)tessLoad=(async()=>{let err;for(const u of TESS_URLS){try{await loadScript(u);if(window.Tesseract)return}catch(e){err=e}}tessLoad=null;throw err||new Error('tess')})();
+  return tessLoad}
+async function tessWorker(langs){
+  if(ocrWorkers[langs])return ocrWorkers[langs];
+  await loadTess();
+  const w=await Tesseract.createWorker(langs.split('+'),1,{logger:m=>ocrLog(m)});
+  Object.keys(ocrWorkers).forEach(k=>{try{ocrWorkers[k].terminate()}catch(e){}delete ocrWorkers[k]});
+  ocrWorkers[langs]=w;return w}
+function ocrCanvas(p){ /* shadow-free grey page, enlarged a little: what the engine reads best */
+  const g=apply('gray',p.src,p.bg),m=Math.max(g.width,g.height),k=m<2000?Math.min(2,2000/m):1;if(k<1.05)return g;
+  const c=document.createElement('canvas');c.width=Math.round(g.width*k);c.height=Math.round(g.height*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(g,0,0,c.width,c.height);return c}
+async function extractText(p,langs){
+  p.ocr=p.ocr||{};if(p.ocr[langs]!=null)return p.ocr[langs];
+  const w=await tessWorker(langs),r=await w.recognize(ocrCanvas(p));
+  const t=(r.data.text||'').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();p.ocr[langs]=t;return t}
+async function ocrSheet(){
+  ocrClose();const my=++ocrJob;
+  $('#ocrov').classList.add('on');$('#tips').classList.add('on');tipI=0;showTip();$('#ocrTxt').textContent=L('শনাক্ত হচ্ছে…|Detecting…');
+  ocrLog=m=>{if(my!==ocrJob)return;const pc=bn(Math.round((m.progress||0)*100))+'%',st=m.status||'';
+    $('#ocrTxt').textContent=/language|traineddata/i.test(st)?L('ভাষার ডেটা নামছে (প্রথমবার)|Downloading language data (first time)')+' '+pc:/recogniz/i.test(st)?L('লেখা পড়া হচ্ছে|Reading the text')+' '+pc:L('প্রস্তুত হচ্ছে…|Getting ready…')};
+  try{
+    const t=await extractText(pg(),oMode);if(my!==ocrJob)return;
+    $('#ocrov').classList.remove('on');$('#tips').classList.remove('on');
+    $('#oTxt').value=t;const ix=['ben','eng','ben+eng'].indexOf(oMode);$$('#oLg button').forEach((b,i)=>b.classList.toggle('on',i===ix));
+    const np=$('#odlg .bt p');if(np)np.textContent=L('ছবি থেকে পড়া লেখা। ভুল থাকলে এখানেই ঠিক করে নিন।|Text read from the image. Fix any mistakes right here.');
+    $('#odlg').classList.add('on');$('#oclose').style.display='grid';
+    if(!t.trim())toast(L('কোনো লেখা পাওয়া যায়নি। কাগজ সোজা ও পরিষ্কার করে আবার তুলুন|No text found. Scan a straighter, clearer page'));
+  }catch(e){if(my!==ocrJob)return;ocrClose();
+    toast(navigator.onLine===false?L('ইন্টারনেট নেই। টেক্সট শনাক্তের জন্য (প্রথমবার) ইন্টারনেট লাগবে|You are offline. Text extraction needs internet the first time'):L('টেক্সট শনাক্ত করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন|Could not extract text. Check the internet and try again'))}}
 $('#ocrCancel').onclick=$('#oclose').onclick=ocrClose;
 $('#tipNext').onclick=()=>{tipI++;showTip()};
-function sampleText(){return [tr('নমুনা ডকুমেন্ট'),tr('তারিখ: ০২ ডিসেম্বর ২০২৬'),'',...SBODY.map(tr),'',tr('হাতে লেখা নোট: যাচাই করা হয়েছে'),'',tr('পরিমাণ')+'\t'+tr('৳ ১২,৫০০'),tr('অবস্থা')+'\t'+tr('পরিশোধিত')].join('\n')}
 $('#oCopy').onclick=async()=>{const t=$('#oTxt');try{await navigator.clipboard.writeText(t.value)}catch(e){t.select();try{document.execCommand('copy')}catch(_){}}toast('কপি হয়েছে')};
 $('#oShare').onclick=async()=>{try{if(navigator.share){await navigator.share({text:$('#oTxt').value})}else toast('শেয়ার ফোনের অ্যাপে কাজ করবে')}catch(e){}};
 
@@ -730,20 +786,46 @@ function quadFromMask(m,w,h){
   let sg=0;for(let i=0;i<4;i++){const a=P[i],b=P[(i+1)%4],c=P[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(z>0)sg|=1;else if(z<0)sg|=2}
   if(sg===3)return null;
   const mn=Math.min(...P.map((p,i)=>Math.hypot(p[0]-P[(i+1)%4][0],p[1]-P[(i+1)%4][1])));if(mn<Math.min(w,h)*.18)return null;
-  return{P,score:best/ar*Math.min(1,ar/(N*.5))}}
+  return{P,fill:best/ar}}
+function edgeSupport(P,mag,w,h){ /* how strongly the four sides of a candidate follow real edges */
+  let tot=0,mn=1;
+  for(let e=0;e<4;e++){const a=P[e],b=P[(e+1)%4];let sum=0;
+    for(let j=0;j<40;j++){const f=.06+.88*j/39,x=a[0]+(b[0]-a[0])*f,y=a[1]+(b[1]-a[1])*f;
+      if(x<4||y<4||x>w-5||y>h-5){sum+=1;continue}
+      let m=0;const xi=Math.round(x),yi=Math.round(y);
+      for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const v=mag[(yi+dy)*w+xi+dx];if(v>m)m=v}
+      sum+=Math.min(1,Math.max(0,(m-22)/45))}
+    const av=sum/40;tot+=av;if(av<mn)mn=av}
+  return (tot/4)*(.5+.5*mn)}
 function detectQuad(cv){
-  const k=Math.min(1,320/Math.max(cv.width,cv.height)),w=Math.max(24,Math.round(cv.width*k)),h=Math.max(24,Math.round(cv.height*k)),N=w*h;
+  const k=Math.min(1,400/Math.max(cv.width,cv.height)),w=Math.max(24,Math.round(cv.width*k)),h=Math.max(24,Math.round(cv.height*k)),N=w*h;
   const t=document.createElement('canvas');t.width=w;t.height=h;const x=t.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(cv,0,0,w,h);
-  const d=x.getImageData(0,0,w,h).data,g=new Uint8Array(N),b=new Uint8Array(N);
-  for(let i=0;i<N;i++)g[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;
-  for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){let s=0,c=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;for(let dx=-1;dx<=1;dx++){const x2=xx+dx;if(x2<0||x2>=w)continue;s+=g[yy*w+x2];c++}}b[y*w+xx]=s/c}
+  const d=x.getImageData(0,0,w,h).data,ch=[0,1,2].map(c=>{const a=new Uint8Array(N);for(let i=0;i<N;i++)a[i]=d[i*4+c];return boxf(boxf(a,w,h,1),w,h,1)});
+  const b=new Uint8Array(N);for(let i=0;i<N;i++)b[i]=(ch[0][i]*77+ch[1][i]*150+ch[2][i]*29)>>8;
+  const mag=new Float32Array(N);
+  for(let c=0;c<3;c++){const a=ch[c];for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx,
+    gx=(a[i-w+1]+2*a[i+1]+a[i+w+1])-(a[i-w-1]+2*a[i-1]+a[i+w-1]),gy=(a[i+w-1]+2*a[i+w]+a[i+w+1])-(a[i-w-1]+2*a[i-w]+a[i-w+1]),m=Math.abs(gx)+Math.abs(gy);if(m>mag[i])mag[i]=m}}
+  const sorted=Float32Array.from(mag).sort(),pct=p=>sorted[Math.min(N-1,Math.floor(N*p))],cands=[];
+  /* 1) edge barriers: flood the background in from the frame; whatever is walled off by edges is the page */
+  for(const p of [.78,.86,.92,.96]){
+    const th=Math.max(35,pct(p)),E=new Uint8Array(N);for(let i=0;i<N;i++)E[i]=mag[i]>th?1:0;
+    const D=maxf(E,w,h,2),bg=new Uint8Array(N),st=new Int32Array(N);let sp=0;
+    const seed=i=>{if(!D[i]&&!bg[i]){bg[i]=1;st[sp++]=i}};
+    for(let xx=0;xx<w;xx++){seed(xx);seed((h-1)*w+xx)}for(let y=0;y<h;y++){seed(y*w);seed(y*w+w-1)}
+    while(sp){const i=st[--sp],xx=i%w,y=(i/w)|0;
+      if(xx>0)seed(i-1);if(xx<w-1)seed(i+1);if(y>0)seed(i-w);if(y<h-1)seed(i+w)}
+    const reg=new Uint8Array(N);for(let i=0;i<N;i++)reg[i]=bg[i]?0:1;
+    const r=quadFromMask(reg,w,h);if(r)cands.push(r)}
+  /* 2) brightness split (paper lighter or darker than its surroundings) */
   const hist=new Int32Array(256);for(let i=0;i<N;i++)hist[b[i]]++;const th=otsu(hist,N);
+  for(const pol of [1,0]){const m=new Uint8Array(N);for(let i=0;i<N;i++)m[i]=(pol?b[i]>th:b[i]<=th)?1:0;const r=quadFromMask(m,w,h);if(r)cands.push(r)}
   let best=null;
-  for(const pol of [1,0]){const m=new Uint8Array(N);for(let i=0;i<N;i++)m[i]=(pol?b[i]>th:b[i]<=th)?1:0;
-    const r=quadFromMask(m,w,h);if(r){r.score*=pol?1:.8;if(!best||r.score>best.score)best=r}}
-  if(!best)return null;
+  for(const c of cands){const ar=Math.abs(c.P.reduce((s,p,i)=>{const q=c.P[(i+1)%4];return s+(p[0]*q[1]-q[0]*p[1])},0)/2);
+    c.score=edgeSupport(c.P,mag,w,h)*(.6+.4*Math.min(1,ar/(N*.6)))*Math.min(1,c.fill/.85);
+    if(!best||c.score>best.score)best=c}
+  if(!best||best.score<.3)return null;
   const cx=best.P.reduce((s,p)=>s+p[0],0)/4,cy=best.P.reduce((s,p)=>s+p[1],0)/4;
-  return best.P.map(p=>{const dx=p[0]-cx,dy=p[1]-cy,l=Math.hypot(dx,dy)||1,o=1.6;
+  return best.P.map(p=>{const dx=p[0]-cx,dy=p[1]-cy,l=Math.hypot(dx,dy)||1,o=1.2;
     return[Math.min(cv.width-1,Math.max(0,(p[0]+dx/l*o)/k)),Math.min(cv.height-1,Math.max(0,(p[1]+dy/l*o)/k))]})}
 function warp(cv,q){
   const[p0,p1,p2,p3]=q,dd=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -1171,15 +1253,38 @@ function renderMe(){
 }
 
 /* ---------- Text Extract dialog extras ---------- */
-function sampleSrc(){return ['নমুনা ডকুমেন্ট','তারিখ: ০২ ডিসেম্বর ২০২৬','',...SBODY,'','হাতে লেখা নোট: যাচাই করা হয়েছে','','পরিমাণ\t৳ ১২,৫০০','অবস্থা\tপরিশোধিত']}
-function trTo(l,s){const o=S.lang;S.lang=l;const r=s.includes('\t')?s.split('\t').map(tr).join('\t'):tr(s);S.lang=o;return r}
-let oLang='';
-function sampleText(){return sampleSrc().map(x=>trTo(oLang||S.lang,x)).join('\n')}
-$$('#oLg button').forEach(b=>b.onclick=()=>{$$('#oLg button').forEach(x=>x.classList.toggle('on',x===b))});
-$('#oTxtB').onclick=()=>toast(L('Text ফাইল সেভ হয়েছে (নমুনা)|Text file saved (sample)'));
-$('#oWord').onclick=()=>toast(L('Word এক্সপোর্ট আসল অ্যাপে কাজ করবে|Word export works in the real app'));
-$('#oSpeak').onclick=()=>speak($('#oTxt').value,oLang==='en'?'en-US':'bn-BD');
-$('#oTrans').onclick=()=>{oLang=(oLang||S.lang)==='en'?'bn':'en';$('#oTxt').value=sampleText();toast(oLang==='en'?L('ইংরেজিতে অনুবাদ|Translated to English'):L('বাংলায় দেখানো হচ্ছে|Showing Bangla'))};
+const BN=/[ঀ-৿]/;
+$$('#oLg button').forEach((b,i)=>b.onclick=()=>{const m=['ben','eng','ben+eng'][i];if(m===oMode&&$('#odlg').classList.contains('on'))return;oMode=m;ocrSheet()});
+const docTitle=()=>((cur&&cur.name)||'Scan').replace(/[\\/:*?"<>|]+/g,'_').trim()||'Scan';
+$('#oTxtB').onclick=async()=>{const t=$('#oTxt').value;if(!t.trim())return toast(L('আগে লেখা শনাক্ত করুন|Extract some text first'));
+  if(await saveBlob(new Blob(['﻿'+t],{type:'text/plain;charset=utf-8'}),docTitle()+'.txt'))toast(L('Text ফাইল সেভ হয়েছে|Text file saved'))};
+$('#oWord').onclick=async()=>{const t=$('#oTxt').value;if(!t.trim())return toast(L('আগে লেখা শনাক্ত করুন|Extract some text first'));
+  if(await saveBlob(docxBlob(t),docTitle()+'.docx'))toast(L('Word ফাইল সেভ হয়েছে|Word file saved'))};
+$('#oSpeak').onclick=()=>speak($('#oTxt').value,BN.test($('#oTxt').value)?'bn-BD':'en-US');
+$('#oTrans').onclick=async()=>{const t=$('#oTxt').value.trim();if(!t)return toast(L('আগে লেখা শনাক্ত করুন|Extract some text first'));
+  if(!('Translator' in self))return toast(L('এই ব্রাউজারে অনুবাদ এখনো নেই|Translation is not available in this browser yet'));
+  try{const src=BN.test(t)?'bn':'en',tl=await Translator.create({sourceLanguage:src,targetLanguage:src==='bn'?'en':'bn'});$('#oTxt').value=await tl.translate(t);toast(src==='bn'?L('ইংরেজিতে অনুবাদ|Translated to English'):L('বাংলায় অনুবাদ|Translated to Bangla'))}
+  catch(e){toast(L('অনুবাদ করা যায়নি|Could not translate'))}};
+
+/* ---------- Word (.docx) writer: plain zip, no libraries ---------- */
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],cen=[];let off=0;const dt=new Date(),time=(dt.getHours()<<11)|(dt.getMinutes()<<5)|(dt.getSeconds()>>1),date=((dt.getFullYear()-1980)<<9)|((dt.getMonth()+1)<<5)|dt.getDate();
+  for(const[name,data]of files){const nb=enc.encode(name),crc=crc32(data),lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);lh.setUint16(10,time,true);lh.setUint16(12,date,true);lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);lh.setUint16(26,nb.length,true);lh.setUint16(28,0,true);
+    parts.push(new Uint8Array(lh.buffer),nb,data);
+    const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,time,true);ch.setUint16(14,date,true);ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
+    cen.push(new Uint8Array(ch.buffer),nb);off+=30+nb.length+data.length}
+  const csz=cen.reduce((a,b)=>a+b.length,0),end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,csz,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(end.buffer)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})}
+function docxBlob(text){
+  const enc=new TextEncoder(),esc=x=>x.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const paras=text.replace(/\r/g,'').split('\n').map(l=>l.trim()?`<w:p><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Nirmala UI"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(l)}</w:t></w:r></w:p>`:'<w:p/>').join('');
+  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+  return zipStore([['[Content_Types].xml',enc.encode(ct)],['_rels/.rels',enc.encode(rels)],['word/document.xml',enc.encode(doc)]])}
 
 /* ---------- boot ---------- */
 renderTools();drawLists();renderMe();paint(document.body);
