@@ -2,5 +2,11 @@
   "appId": "com.filebox.filedocscanner",
   "appName": "ফাইল ডক স্ক্যানার",
   "webDir": "www",
-  "android": { "allowMixedContent": false }
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "url": "https://jony750.github.io/file-doc-scanner/",
+    "cleartext": false
+  }
 }

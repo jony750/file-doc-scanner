@@ -188,7 +188,9 @@ function langSheet(){sheet(`<h3>${'ভাষা'}<span class="sp"></span><button
   s=>{s.querySelector('#sx').onclick=closeSheet;s.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{closeSheet();setLang(b.dataset.l)})})}
 
 /* ---------- settings (saved in this browser when possible) ---------- */
-const DEF={autoCapture:false,orient:'auto',grid:false,sound:true,level:false,autoCrop:true,adjBorders:true,adjAfter:true,startCam:false,lang:'bn',sysCam:false,fromGal:false,saveGal:false,dFocus:false,flash:false,batch:false,mp:8,res:'3264x2448',defFilter:'auto'};
+const APP_VER='__BUILD__',VER_TXT='1.1'+(APP_VER.indexOf('__')===0?'':' · '+APP_VER);
+const UPD={pending:false,checking:false,last:0,latest:APP_VER};
+const DEF={autoUpd:true,autoCapture:false,orient:'auto',grid:false,sound:true,level:false,autoCrop:true,adjBorders:true,adjAfter:true,startCam:false,lang:'bn',sysCam:false,fromGal:false,saveGal:false,dFocus:false,flash:false,batch:false,mp:8,res:'3264x2448',defFilter:'auto'};
 let S={...DEF};try{S={...DEF,...JSON.parse(localStorage.getItem('fds')||'{}')}}catch(e){}
 const saveS=()=>{try{localStorage.setItem('fds',JSON.stringify(S))}catch(e){}};
 
@@ -1213,10 +1215,11 @@ function renderMe(){
   const B=$('#meBody');if(!B)return;
   const n=k=>docs.filter(d=>d.state===k).length,dup=docs.filter(d=>d.dup&&d.state!=='b').length;
   const row=(id,ic,t,v)=>`<button class="row" data-r="${id}"><span data-i="${ic}"></span>${t}<small>${v||''}</small></button>`;
-  B.innerHTML=`<div class="mehead"><img src="${document.querySelector('.brand img').src}" alt="FileBox"><div><b>${L('ফাইল ডক স্ক্যানার|File Doc Scanner')}</b><small>${L('সংস্করণ|Version')} 1.0</small><div class="badges"><span>${L('বিজ্ঞাপনমুক্ত|Ad-free')}</span><span>${L('ওয়াটারমার্ক নেই|No watermark')}</span></div></div></div>
+  B.innerHTML=`<div class="mehead"><img src="${document.querySelector('.brand img').src}" alt="FileBox"><div><b>${L('ফাইল ডক স্ক্যানার|File Doc Scanner')}</b><small>${L('সংস্করণ|Version')} ${VER_TXT}</small><div class="badges"><span>${L('বিজ্ঞাপনমুক্ত|Ad-free')}</span><span>${L('ওয়াটারমার্ক নেই|No watermark')}</span></div></div></div>
   <div class="msec">${L('অ্যাপ|App')}</div><div class="me">
     ${row('lang','globe',L('ভাষা|Language'),S.lang==='en'?'English':'বাংলা')}
     ${row('theme','moon',L('থিম বদলান|Switch theme'),'')}
+    ${row('upd','dl',L('অ্যাপ আপডেট|App update'),UPD.pending?L('নতুন সংস্করণ তৈরি|New version ready'):(S.autoUpd?L('অটো চালু|Auto on'):L('অটো বন্ধ|Auto off')))}
     <button class="row" data-r="lock"><span data-i="lock"></span>${L('অ্যাপ লক (ফিঙ্গারপ্রিন্ট বা PIN)|App lock (fingerprint or PIN)')}<span class="sw2 ${S.appLock?'on':''}" style="margin-left:auto"></span></button></div>
   <div class="msec">${L('ফাইল ও নিরাপত্তা|Files & security')}</div><div class="me">
     ${row('hidden','lock',L('গোপন ফোল্ডার|Hidden folder'),n('h')||'')}
@@ -1232,7 +1235,7 @@ function renderMe(){
     ${row('support','chat',L('WhatsApp সাপোর্ট|WhatsApp support'),'')}</div>`;
   paint(B);
   const H={
-   lang:langSheet,theme:()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'},
+   upd:updSheet,lang:langSheet,theme:()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'},
    lock:()=>{ if(S.appLock){S.appLock=false;saveS();renderMe();return toast(L('অ্যাপ লক বন্ধ|App lock off'))}
      info(L('অ্যাপ লক|App lock'),L('ফাইল খুলতে ফিঙ্গারপ্রিন্ট বা ৪ ডিজিটের PIN লাগবে।|Opening files will need a fingerprint or a 4-digit PIN.'),
       [{t:L('চালু করুন|Turn on'),fn:()=>{S.appLock=true;saveS();renderMe();toast(L('অ্যাপ লক চালু (নমুনা)|App lock on (sample)'))}}],
@@ -1285,6 +1288,44 @@ function docxBlob(text){
   const ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
   const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
   return zipStore([['[Content_Types].xml',enc.encode(ct)],['_rels/.rels',enc.encode(rels)],['word/document.xml',enc.encode(doc)]])}
+
+
+/* ---------- automatic updates ----------
+   Online: the app looks for a newer build (version.json), pulls the new files into its offline cache in the background,
+   and switches to them (a) when the app is in the background, (b) after midnight (00:00-05:00) when it is idle,
+   or (c) the next time it is opened. It never reloads while you are editing or have a sheet open. */
+const hourNow=()=>window.__fakeHour!=null?window.__fakeHour:new Date().getHours();
+let lastTouch=Date.now();['pointerdown','keydown','touchstart','scroll'].forEach(ev=>addEventListener(ev,()=>{lastTouch=Date.now()},{passive:true,capture:true}));
+async function updWarm(){
+  try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg){reg.update().catch(()=>{});if(reg.active)reg.active.postMessage('precache')}}catch(e){}
+  await Promise.all(['index.html','style.css','app.js'].map(f=>fetch(f,{cache:'reload'}).catch(()=>{})))}
+async function updCheck(){
+  if(UPD.checking)return'busy';if(navigator.onLine===false)return'offline';
+  UPD.checking=true;
+  try{const r=await fetch('version.json',{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();UPD.last=Date.now();UPD.latest=j.build||APP_VER;
+    if(j.build&&j.build!==APP_VER){await updWarm();UPD.pending=true;try{renderMe()}catch(e){}return'new'}
+    UPD.pending=false;return'same'}
+  catch(e){return'error'}finally{UPD.checking=false}}
+const updBusy=()=>!!cur||$('#sbg').classList.contains('on')||$('#ocrov').classList.contains('on')||$('#odlg').classList.contains('on')||!$('#s-main').classList.contains('on');
+function updApply(force){
+  if(!UPD.pending||(!S.autoUpd&&!force)||updBusy())return false;
+  try{const t=+sessionStorage.getItem('fds-upd')||0;if(!force&&Date.now()-t<600000)return false;sessionStorage.setItem('fds-upd',String(Date.now()))}catch(e){}
+  UPD.pending=false;location.reload();return true}
+function updTick(){
+  if(!UPD.pending||!S.autoUpd)return;
+  if(document.hidden){updApply();return}
+  if(hourNow()<5&&Date.now()-lastTouch>60000)updApply()}
+function updSheet(){
+  const st=UPD.pending?L('নতুন সংস্করণ নামানো হয়েছে, রাতে বা পরের বার খুললে চালু হবে।|A new version is downloaded. It starts after midnight or the next time you open the app.'):L('আপনি সর্বশেষ সংস্করণে আছেন।|You are on the latest version.');
+  info(L('অ্যাপ আপডেট|App update'),`${L('সংস্করণ|Version')} ${VER_TXT}<br>${st}<br><br>${L('ইন্টারনেট থাকলে অ্যাপ নিজে নতুন সংস্করণ নামিয়ে রাখে এবং রাত ১২টার পর (বা অ্যাপ ব্যাকগ্রাউন্ডে থাকলে) নিজে চালু করে। আপনার ফাইল সংরক্ষিত থাকে।|With internet, the app downloads new versions by itself and starts them after midnight (or while it is in the background). Your files stay saved.')}`,
+    [{t:L('এখনই আপডেট দেখুন|Check for updates now'),fn:async()=>{toast(L('দেখা হচ্ছে…|Checking…'));const r=await updCheck();
+        if(r==='new'){if(updBusy())toast(L('আপডেট তৈরি। কাজ সেভ করে আবার চাপুন|Update ready. Save your work and tap again'));else{toast(L('আপডেট চালু হচ্ছে…|Updating…'));setTimeout(()=>updApply(true),700)}}
+        else if(r==='same')toast(L('আপনি সর্বশেষ সংস্করণে আছেন|You are on the latest version'));else if(r==='offline')toast(L('ইন্টারনেট নেই|You are offline'));else toast(L('আপডেট দেখা যায়নি|Could not check for updates'))}},
+     {t:S.autoUpd?L('অটো আপডেট বন্ধ করুন|Turn auto update off'):L('অটো আপডেট চালু করুন|Turn auto update on'),p:0,fn:()=>{S.autoUpd=!S.autoUpd;saveS();renderMe()}}])}
+if(sessionStorage.getItem('fds-upd')&&Date.now()-(+sessionStorage.getItem('fds-upd'))<20000)setTimeout(()=>toast(L('অ্যাপ নতুন সংস্করণে আপডেট হয়েছে|App updated to the newest version')),900);
+setTimeout(updCheck,4000);setInterval(updCheck,30*60*1000);setInterval(updTick,60000);
+addEventListener('online',()=>updCheck());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)updTick();else if(Date.now()-UPD.last>10*60*1000)updCheck()});
 
 /* ---------- boot ---------- */
 renderTools();drawLists();renderMe();paint(document.body);
