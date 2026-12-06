@@ -17,7 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stamp build number
-        run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" www/app.js www/version.json
+        run: |
+          sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" www/app.js www/version.json
+          # commit message with [urgent] -> every open app switches to this version at once
+          if git log -1 --pretty=%B | grep -qi '\[urgent\]'; then sed -i 's/"force":false/"force":true/' www/version.json; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: www }

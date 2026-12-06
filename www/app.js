@@ -189,7 +189,7 @@ function langSheet(){sheet(`<h3>${'ভাষা'}<span class="sp"></span><button
 
 /* ---------- settings (saved in this browser when possible) ---------- */
 const APP_VER='__BUILD__',VER_TXT='1.1'+(APP_VER.indexOf('__')===0?'':' · '+APP_VER);
-const UPD={pending:false,checking:false,last:0,latest:APP_VER};
+const UPD={pending:false,checking:false,last:0,latest:APP_VER,force:false};
 const DEF={autoUpd:true,autoCapture:false,orient:'auto',grid:false,sound:true,level:false,autoCrop:true,adjBorders:true,adjAfter:true,startCam:false,lang:'bn',sysCam:false,fromGal:false,saveGal:false,dFocus:false,flash:false,batch:false,mp:8,res:'3264x2448',defFilter:'auto'};
 let S={...DEF};try{S={...DEF,...JSON.parse(localStorage.getItem('fds')||'{}')}}catch(e){}
 const saveS=()=>{try{localStorage.setItem('fds',JSON.stringify(S))}catch(e){}};
@@ -1303,7 +1303,7 @@ async function updCheck(){
   if(UPD.checking)return'busy';if(navigator.onLine===false)return'offline';
   UPD.checking=true;
   try{const r=await fetch('version.json',{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();UPD.last=Date.now();UPD.latest=j.build||APP_VER;
-    if(j.build&&j.build!==APP_VER){await updWarm();UPD.pending=true;try{renderMe()}catch(e){}return'new'}
+    if(j.build&&j.build!==APP_VER){await updWarm();UPD.pending=true;UPD.force=!!j.force;try{renderMe()}catch(e){}if(UPD.force)updUrgent();return'new'}
     UPD.pending=false;return'same'}
   catch(e){return'error'}finally{UPD.checking=false}}
 const updBusy=()=>!!cur||$('#sbg').classList.contains('on')||$('#ocrov').classList.contains('on')||$('#odlg').classList.contains('on')||!$('#s-main').classList.contains('on');
@@ -1311,7 +1311,15 @@ function updApply(force){
   if(!UPD.pending||(!S.autoUpd&&!force)||updBusy())return false;
   try{const t=+sessionStorage.getItem('fds-upd')||0;if(!force&&Date.now()-t<600000)return false;sessionStorage.setItem('fds-upd',String(Date.now()))}catch(e){}
   UPD.pending=false;location.reload();return true}
+/* urgent update: the commit message contained [urgent] -> version.json says force:true -> switch as soon as nothing is being edited, any time of day, even if auto-update is off */
+function updUrgent(){
+  if(!UPD.pending||!UPD.force)return;
+  try{if(sessionStorage.getItem('fds-forced')===UPD.latest)return}catch(e){}
+  if(!updBusy()){try{sessionStorage.setItem('fds-forced',UPD.latest)}catch(e){}toast(L('জরুরি আপডেট চালু হচ্ছে…|Applying an urgent update…'));setTimeout(()=>updApply(true),900);return}
+  if(cur&&!$('#sbg').classList.contains('on'))info(L('জরুরি আপডেট|Urgent update'),L('একটি জরুরি ফিক্স এসেছে। কাজ সেভ করে আপডেট নিন।|An urgent fix is available. Save your work, then update.'),
+    [{t:L('সেভ করে আপডেট|Save and update'),fn:()=>{try{sessionStorage.setItem('fds-forced',UPD.latest)}catch(e){}$('#saveBtn').click();setTimeout(()=>updApply(true),1800)}},{t:L('পরে|Later'),p:0}])}
 function updTick(){
+  if(UPD.pending&&UPD.force)updUrgent();
   if(!UPD.pending||!S.autoUpd)return;
   if(document.hidden){updApply();return}
   if(hourNow()<5&&Date.now()-lastTouch>60000)updApply()}
